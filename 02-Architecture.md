@@ -199,8 +199,8 @@ graph TB
 ```mermaid
 graph TB
     subgraph loop[Loop container]
-        state[GraphState]
-        graph[graph wiring]
+        gState[GraphState]
+        wiring[graph wiring]
         nodes[chat plus tool_call nodes]
         routes[pure routes]
         prompts[prompt templates]
@@ -222,12 +222,12 @@ graph TB
         cacheMod[cache front]
     end
 
-    chatH --> graph
+    chatH --> wiring
     authH --> dbAccess
-    graph --> nodes
+    wiring --> nodes
     nodes --> routes
     nodes --> llmReg
-    graph --> state
+    wiring --> gState
 ```
 
 ### 5.3 Component Responsibilities
