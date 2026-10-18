@@ -53,6 +53,7 @@ Software architecture lives in wiki `02-Architecture`, per-module detail in its 
 - Migration rule is Alembic owns app tables only and excludes `checkpoints` plus `checkpoint_blobs` plus `checkpoint_writes` plus vector tables.
 - Consistency is single primary with no replica planned in this round.
 - Ownership plus retention per entity lives in wiki `02-Architecture` section 5.4.
+- S1 adds no stores and settings load from the environment only.
 
 ---
 
@@ -117,6 +118,7 @@ graph TB
 - Current truth is a single Postgres service on 5432 and app plus cache plus metrics plus dashboards land with S8.
 - Per-stage env files select behavior and compose hostnames differ from localhost dev.
 - S0 topology is the dev machine only with `uv sync` plus `langgraph dev`.
+- S1 topology is the local app via uvicorn plus the loop in-process with no containers yet.
 - Rollout staging plus rollback detail lives in future 07-Staging and 08-Release, not here.
 
 ---
@@ -129,6 +131,7 @@ graph TB
 - LangSmith covers local runs and Langfuse is the planned long term backend with `LANGFUSE_TRACING_ENABLED=false` for offline work.
 - Traces feed the eval runner starting in S7b.
 - Slow-request profiles stay debug only and join to logs and traces by request identifier.
+- S1 starts structured logs with request plus session context and echoes the request identifier on every response.
 - S0 observability is dev-server stdout only.
 
 ---
@@ -140,6 +143,7 @@ graph TB
 - Scopes split user tokens for session management from session tokens for chat, enforced per route starting in S4.
 - Auth endpoints carry rate limits against brute force starting in S4.
 - HTTP inputs are sanitized and ORM types never cross the seam.
+- S1 exposes health plus chat with no auth and tokens land in S4.
 - Code-level auth rules live in wiki `02-Architecture` sections 7 and 8.
 
 ---

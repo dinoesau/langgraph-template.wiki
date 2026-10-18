@@ -1,6 +1,6 @@
 # langgraph-template - Architecture Documentation
 
-- Version: 3.0
+- Version: 3.1
 - Owner: dinoesau
 - Status: Draft
 - Last updated: 2026-10-18
@@ -319,6 +319,33 @@ Cache stores only successful non-empty recall with short TTL and never stores er
 - Test hook: Studio smoke proves the dev server loads the loop and answers a greeting.
 - Factory shape `make_the_agent` is deferred to S2a and is not part of this card.
 - Further cards land slice by slice as S1 to S8 modules arrive.
+
+#### Card: s1-settings
+
+- Interface: `get_settings()` returns validated `Settings` with every field typed.
+- Preconditions: Process environment is present and local runs provide an `.env` file.
+- Postconditions: Every field carries a documented default and invalid types or ranges are rejected at startup.
+- Invariants: No code change between local and deployed runs, only the environment changes.
+- Errors: Validation error at startup when a value has the wrong type or range.
+- Data owned: None persisted, values live in process memory only.
+- Behavior: Local runs read the `.env` file and deployed runs read real environment values.
+- Dependencies: `pydantic-settings` pinned through `uv.lock` for typed env loading.
+- Test hook: Setting an env var proves the typed value loads and a bad value proves startup rejection.
+
+#### Card: s1-http
+
+- Interface: `GET /health` returns service plus dependency readiness for containers and humans.
+- Interface: `POST /chat` accepts a message plus optional thread identifier and returns the loop reply.
+- Interface: `POST /chat/stream` returns the same reply as a stream of chunks.
+- Preconditions: The loop graph is importable and settings are loaded.
+- Postconditions: Chat delegates to loop invoke or stream and every response carries `X-Request-ID`.
+- Invariants: HTTP never defines nodes or edges or prompts and S1 carries no auth.
+- Errors: `422` on an invalid request shape and `500` with request id on loop failure.
+- Data owned: None persisted in S1, threads stay ephemeral until S2a.
+- Behavior: Request-id middleware assigns and echoes the identifier on every response.
+- Behavior: Logs carry request plus session context on every line starting in S1.
+- Dependencies: FastAPI plus uvicorn pinned through `uv.lock`, plus the loop interface, plus settings.
+- Test hook: TestClient journeys prove health green plus chat roundtrip plus stream chunks with no network.
 
 ---
 
