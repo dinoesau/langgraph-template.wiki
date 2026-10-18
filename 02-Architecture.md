@@ -12,7 +12,7 @@ It follows the 00 guide structure with C4 diagrams plus ADRs plus quality scenar
 
 | Sections | Content | Audience |
 |----------|---------|----------|
-| 1-4 | Requirements, goals, constraints, context, strategy | Product, new team members |
+| 1-4 | Goals, constraints, context, strategy | Product, new team members |
 | 5-7 | Building blocks, runtime flows, deployment | Developers, DevOps |
 | 8 | Security, observability, error handling | All technical roles |
 | 9-11 | ADRs, quality scenarios, risks | Tech leads, architects |
@@ -20,34 +20,13 @@ It follows the 00 guide structure with C4 diagrams plus ADRs plus quality scenar
 
 ---
 
-## 1. Introduction and Goals
+## 1. Goals and Scope Pointer
 
-### 1.1 Requirements
+### 1.1 Scope Pointer
 
-**Business Requirements:**
-
-- Reusable agent starter that developers can evaluate plus demo plus fork with confidence.
-- Single toolchain install with a default gate that stays green on every fresh clone.
-- Thin build slices S0 to S8 worked blockers-first from issue #2 upward.
-
-**Functional Requirements:**
-
-- Studio greeting on a fresh thread plus health plus chat over HTTP for invoke and stream.
-- Thread resume per persisted state plus per-user semantic memory with cache front.
-- Tool loop ending in confirmation plus registry-ordered model fallback with tool rebind.
-- Register plus login plus session lifecycle under user and session token scopes.
-- Retrieval grounded answers with citations plus router triage plus parallel workers plus bounded grader loop.
-- Traces plus structured logs plus metrics plus API journeys plus on-demand trajectory evals.
-
-**Non-functional Requirements:**
-
-- Unit gate stays fast with fake models and fixed state and no network.
-- Memory writes run in background so memory never slows the chat path.
-- Model calls enforce a total timeout budget with bounded per-model backoff.
-- Secrets stay out of images and production uses real environment values.
-
-Full requirement text lives in wiki `01-Requirements.md`.
-Requirement source is issue #1 with slice detail in issues #2 to #15.
+- Requirements source is wiki `01-Requirements.md` with REQ-01 to REQ-21 and AC-01 to AC-21.
+- In scope for this architecture are slices S0 to S8 from issues #2 to #15.
+- Deferred detail lives in wiki `03-Design` for per-module interfaces and wiki `04-Plan` for the task split.
 
 ### 1.2 Quality Goals
 
@@ -636,7 +615,7 @@ graph TB
 
 ## Document Metadata
 
-- **Version**: 2.0
+- **Version**: 2.1
 - **Last Updated**: 2026-10-17
 - **Owner**: dinoesau
 - **Status**: Draft
