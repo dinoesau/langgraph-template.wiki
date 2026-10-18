@@ -1,5 +1,10 @@
 # langgraph-template - Architecture Documentation
 
+- Version: 3.0
+- Owner: dinoesau
+- Status: Draft
+- Last updated: 2026-10-18
+
 ## Overview
 
 Fresh clones claim a production-ready FastAPI plus agent foundation but ship scaffold only with no loop and no HTTP surface.
@@ -602,12 +607,3 @@ graph TB
 | Registry | Ordered model list that defines where calls start and where fallback goes |
 | Trajectory | Stored trace of intent plus tool calls plus approvals used for eval scoring |
 | S0 to S8 | Thin build slices from green base through full stack plus CI |
-
----
-
-## Document Metadata
-
-- **Version**: 3.0
-- **Last Updated**: 2026-10-18
-- **Owner**: dinoesau
-- **Status**: Draft
