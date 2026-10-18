@@ -48,10 +48,10 @@ Software architecture lives in wiki `02-Architecture`, per-module detail in its 
 
 - Engine is Postgres plus pgvector extension for app rows plus checkpoints plus embeddings.
 - Current truth is plain `postgres:15-alpine` with no vector extension yet per `docker-compose.yml:1`.
-- Checkpointer is AsyncPostgresSaver per thread identifier injected through `make_the_agent` via lifespan, landing in S2a.
-- App rows are User plus Session owned by Alembic, landing in S2a and S4.
+- Checkpointer is AsyncPostgresSaver per thread identifier injected through `make_the_agent` via lifespan, landed in S2a.
+- App rows are User plus Session owned by Alembic, tables landed in S2a with identity scopes in S4.
 - Vectors are memory embeddings owned by the memory layer, landing in S2b.
-- Migration rule is Alembic owns app tables only and excludes `checkpoints` plus `checkpoint_blobs` plus `checkpoint_writes` plus vector tables.
+- Migration rule is Alembic owns app tables only and excludes `checkpoints` plus `checkpoint_blobs` plus `checkpoint_writes` plus `checkpoint_migrations` plus vector tables.
 - Consistency is single primary with no replica planned in this round.
 - Ownership plus retention per entity lives in wiki `02-Architecture` section 5.4.
 - S1 adds no stores and settings load from the environment only.
@@ -72,7 +72,7 @@ Software architecture lives in wiki `02-Architecture`, per-module detail in its 
 
 - Tool calls run concurrently per turn with results fed back into the loop in S3.
 - Ticket summarization fans out to parallel workers for sentiment plus urgency plus category merged by an aggregator in S5c.
-- Memory writes run in the background after the reply with failures logged and ignored in S2b.
+- Memory writes run in the background after the reply, owned by the loop with failures logged and ignored in S2b.
 - The grader loop carries a guard below 3 iterations that accepts the last draft in S5d.
 - S0 runs a single greeting turn with no shared mutable state so turns stay isolated.
 

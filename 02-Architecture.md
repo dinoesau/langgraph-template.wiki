@@ -1,6 +1,6 @@
 # langgraph-template - Architecture Documentation
 
-- Version: 3.2
+- Version: 3.3
 - Owner: dinoesau
 - Status: Active
 - Last updated: 2026-10-18
@@ -58,7 +58,7 @@ When trust is green safe growth wins over demo convenience.
 - **Database**: Relational store plus vector extension for checkpoints plus app rows plus embeddings.
 - **Cache**: Shared cache with local in-memory fallback for memory recall.
 - **Protocol**: HTTP with JSON plus JWT for identity and session scopes.
-- **Current truth**: Empty loop in `src/agent/__init__.py:1` plus missing graph module plus placeholder tests.
+- **Current truth**: Echo loop in `src/agent/graph.py:1` plus HTTP skeleton in `src/api/` plus persisted threads via `make_the_agent` in S2a. Memory plus tools plus auth stay planned.
 
 ### 2.2 Organizational Constraints
 
@@ -145,7 +145,7 @@ The loop does NOT handle migration ownership.
 | Aspect | Choice | Rationale |
 |--------|--------|-----------|
 | Packaging | uv with `src` layout and `uv.lock` | One tool covers install plus run plus lint plus test with no drift |
-| Graph | LangGraph with `MessagesState` base | Stateful threads with checkpointer resume come built in |
+| Graph | LangGraph with `MessagesState` base | Stateful threads with checkpointer resume come built in. Framework types in the center are an accepted tradeoff for S0-S3 per SVG v2 |
 | Checkpointer | AsyncPostgresSaver per thread identifier | Persisted multi-turn state with no custom storage code in the loop |
 | Vectors | Postgres plus pgvector extension | One backing store covers app rows plus checkpoints plus embeddings |
 | Cache | Shared cache with TTL plus local fallback | Repeated recall avoids repeated vector queries with single-instance support |
@@ -235,21 +235,12 @@ graph TB
     wiring --> gState
 ```
 
-### 5.2b Clean architecture rings
-
-![Clean architecture rings with this repo's modules](clean-architecture-rings.svg)
-
-Entities (`GraphState`, `User`, `Session`) sit at the center and know no HTTP or Postgres.
-The loop factory plus nodes form the use cases.
-HTTP handlers, `api/deps`, the lifespan in `services/database`, and `alembic/env` are adapters.
-FastAPI, Postgres, Alembic, and the LangGraph engine are drivers.
-Dependencies point inward; handlers resolve the loop through the `api/deps` Depends seam, and `api/app` is the composition root.
-
 ### 5.2c Target rings (S0 to S8 build reference)
 
 ![Clean architecture target rings with all planned modules](clean-architecture-target.svg)
 
 This is the destination map: every module from the §5.5 cards placed on its ring, marked exists (`●`) or planned (`○`).
+Full-turn recall flow is target-only: shipped flow is token to loop(thread) with no recall until S2b.
 New slices add modules inside their ring without moving seams S1 to S10.
 Cross-seam reads in the HTTP layer arrive through request-scoped dependencies, never by direct import from supporting modules.
 
@@ -335,7 +326,7 @@ Cache stores only successful non-empty recall with short TTL and never stores er
 - Test hook: Invoke with a fixed greeting proves the echo text matches exactly with no network.
 - Test hook: Invoke with empty plus missing inputs proves `ValueError` is raised.
 - Test hook: Studio smoke proves the dev server loads the loop and answers a greeting.
-- Factory shape `make_the_agent` is deferred until persistence lands and is not part of this card.
+- Factory shape `make_the_agent` landed in S2a and is owned by the persistence card, not this card.
 
 #### Card: settings
 
@@ -355,8 +346,8 @@ Cache stores only successful non-empty recall with short TTL and never stores er
 - Interface: `POST /chat` accepts a message plus optional thread identifier and returns the loop reply.
 - Interface: `POST /chat/stream` returns the same reply as a stream of chunks.
 - Preconditions: The loop graph is importable and settings are loaded.
-- Postconditions: Chat delegates to loop invoke or stream and every response carries `X-Request-ID`.
-- Invariants: HTTP never defines nodes or edges or prompts and the skeleton carries no auth.
+- Postconditions: Chat delegates to loop invoke or stream with identity plus text plus thread only and every response carries `X-Request-ID`.
+- Invariants: HTTP never defines nodes or edges or prompts and never assembles recall and the skeleton carries no auth.
 - Errors: `422` on an invalid request shape and `500` with request id on loop failure.
 - Data owned: None persisted, threads stay ephemeral until the checkpointer lands.
 - Behavior: Request-id middleware assigns and echoes the identifier on every response.
@@ -382,8 +373,8 @@ Cache stores only successful non-empty recall with short TTL and never stores er
 
 #### Card: memory
 
-- Interface: `search(user_id, query)` returns relevant recall as a plain string.
-- Interface: `store(user_id, messages)` extracts and saves memories after the reply returns.
+- Interface: `search(user_id, query)` returns relevant recall as a plain string, called by the loop only.
+- Interface: `store(user_id, messages)` extracts and saves memories after the reply returns, owned by the loop as a background effect.
 - Preconditions: The vector extension is enabled and the embedder key is present.
 - Postconditions: Recall is scoped to the requesting user and repeated recall hits the cache.
 - Invariants: Memories never leak across users and errors are never cached.
@@ -541,17 +532,17 @@ sequenceDiagram
 
     U->>H: 1. POST chat with session token
     H->>H: 2. Validate session scope
-    H->>M: 3. Search recall by user identifier
-    M-->>H: 4. Plain context string
-    H->>L: 5. Invoke with messages plus recall plus thread identifier
+    H->>L: 3. Invoke with user plus query plus thread identifier
+    L->>M: 4. Search recall by user identifier
+    M-->>L: 5. Plain context string
     L->>F: 6. Call with messages
     F-->>L: 7. Reply with possible tool calls
     L->>T: 8. Run tools concurrently
     T-->>L: 9. Tool results
     L->>F: 10. Call again with tool results
     L->>P: 11. Persist state per thread
-    L-->>H: 12. Final reply
-    H-)M: 13. Store memories in background
+    L-)M: 12. Store memories in background
+    L-->>H: 13. Final reply
     H-->>U: 14. Reply plus request identifier
 ```
 
@@ -603,7 +594,7 @@ sequenceDiagram
 ## 7. Code Rules
 
 - **Codebase**: Uv-only toolchain with `src` layout and loop-first growth from flat `src/agent/` into `src/api/` plus `src/core/` plus `src/services/` only when shipping.
-- **API first**: HTTP translates requests into loop invoke or stream calls and never defines nodes or edges or prompts.
+- **API first**: HTTP translates requests into loop invoke or stream calls with identity plus text plus thread only and never defines nodes or edges or prompts and never assembles recall.
 - **Dependencies**: Pinned through `uv.lock` with `langgraph>=0.6` plus `langchain-core>=0.3`, and the loop never imports storage or HTTP directly.
 - **Config**: Typed settings load from environment with documented defaults and local runs use an env file that is never committed.
 - **Logs**: Readable console output in development and structured JSON in production with request plus session context on every line.
@@ -778,7 +769,7 @@ graph TB
 
 - **Description**: Contract points at `./src/agent/graph.py:graph` but only `src/agent/__init__.py:1` exists.
 - **Impact**: Studio greeting and HTTP demo stay blocked until S0 lands.
-- **Resolution**: Land the echo loop in S0 per issue #2.
+- **Resolution**: Done in S0 plus S2a: echo loop plus `make_the_agent` factory exist.
 
 #### Debt 2: Docs describe planned modules as if present
 
