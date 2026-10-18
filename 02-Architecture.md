@@ -1,6 +1,6 @@
 # langgraph-template - Architecture Documentation
 
-- Version: 3.3
+- Version: 3.4
 - Owner: dinoesau
 - Status: Active
 - Last updated: 2026-10-18
@@ -58,7 +58,7 @@ When trust is green safe growth wins over demo convenience.
 - **Database**: Relational store plus vector extension for checkpoints plus app rows plus embeddings.
 - **Cache**: Shared cache with local in-memory fallback for memory recall.
 - **Protocol**: HTTP with JSON plus JWT for identity and session scopes.
-- **Current truth**: Echo loop in `src/agent/graph.py:1` plus HTTP skeleton in `src/api/` plus persisted threads via `make_the_agent` in S2a. Memory plus tools plus auth stay planned.
+- **Current truth**: Echo loop in `src/agent/graph.py:1` plus HTTP skeleton in `src/api/` plus persisted threads via `make_the_agent` in S2a plus per-user recall via `get_store` with cache front in S2b. Tools plus auth stay planned.
 
 ### 2.2 Organizational Constraints
 
@@ -357,7 +357,7 @@ Cache stores only successful non-empty recall with short TTL and never stores er
 
 #### Card: persistence
 
-- Interface: `make_the_agent(checkpointer)` returns the compiled loop with persistence attached.
+- Interface: `make_the_agent(checkpointer, *, store, cache, cache_ttl_seconds)` returns the compiled loop with persistence plus recall attached.
 - Interface: A lifespan dependency provides one `AsyncPostgresSaver` per process.
 - Preconditions: Postgres is reachable and app tables are migrated.
 - Postconditions: The same thread resumes with prior messages after a restart.
@@ -652,15 +652,18 @@ sequenceDiagram
   - ➕ One seam serves Studio now and HTTP later.
   - ➖ Dev server fails until the graph module lands.
 
-### ADR-002: Factory-injected checkpointer
+### ADR-002: Factory-injected checkpointer (amended in S2b)
 
 - **Status**: accepted
 - **Context**: Threads need resume without hardcoding storage in the loop.
 - **Decision**: Receive the checkpointer through `make_the_agent` via lifespan.
+- **Amendment (S2b)**: The factory also receives the bound `store` plus the
+  cache front plus the cache TTL. S2a froze the checkpointer slot; S2b adds
+  the recall slots without changing how the checkpointer arrives.
 - **Consequences**:
   - ➕ Loop stays testable with swappable adapters.
   - ➕ Ownership is explicit on the persistence side.
-  - ➖ Factory shape must be frozen in S2a.
+  - ➖ Factory shape changed once in S2b and stays frozen after.
 
 ### ADR-003: Migration exclusion for framework tables
 
