@@ -2,7 +2,7 @@
 
 - Version: 1.0
 - Owner: dinoesau
-- Status: Draft
+- Status: Active
 - Source: Issue #1 plus slices #2 to #15
 - Last updated: 2026-10-17
 
@@ -130,8 +130,8 @@
 
 ## 8. Sign-off
 
-- Requirements status is Draft.
-- Requirements approved by none yet on none yet.
+- Requirements status is Active.
+- Requirements approved by dinoesau on 2026-10-18.
 - Approval requires owner review of scope plus REQ plus AC plus open questions above.
 
 ## 9. Traceability

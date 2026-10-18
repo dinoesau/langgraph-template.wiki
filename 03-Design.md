@@ -3,6 +3,7 @@
 - Scope: Full target across slices S0 to S8, counterpart to wiki `02-Architecture`.
 - Sources: Issues #1 to #15 plus `docs/database.md` plus `docs/llm-service.md` plus `docs/memory.md` plus `docs/docker.md` plus `docs/observability.md` plus `docs/configuration.md`.
 - Last updated: 2026-10-18
+- Status: Active
 
 ## Overview
 

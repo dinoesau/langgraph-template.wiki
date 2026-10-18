@@ -2,6 +2,7 @@
 
 - Goal: Land S0 echo loop plus S1 HTTP skeleton with green gates plus Studio greeting plus HTTP chat and no network stores.
 - Scope: Wiki 01-Requirements REQ-01 to REQ-05 and AC-01 to AC-05 and wiki 02-Architecture section 5.5 cards and wiki 03-Design S0 plus S1 notes and issues #2 and #3.
+- Status: Active
 
 ## 1. Task split
 
