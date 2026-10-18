@@ -245,6 +245,14 @@ HTTP handlers, `api/deps`, the lifespan in `services/database`, and `alembic/env
 FastAPI, Postgres, Alembic, and the LangGraph engine are drivers.
 Dependencies point inward; handlers resolve the loop through the `api/deps` Depends seam, and `api/app` is the composition root.
 
+### 5.2c Target rings (S0 to S8 build reference)
+
+![Clean architecture target rings with all planned modules](clean-architecture-target.svg)
+
+This is the destination map: every module from the §5.5 cards placed on its ring, marked exists (`●`) or planned (`○`).
+New slices add modules inside their ring without moving seams S1 to S10.
+Cross-seam reads in the HTTP layer arrive through request-scoped dependencies, never by direct import from supporting modules.
+
 ### 5.3 Component Responsibilities
 
 | Component | Responsibility | Dependencies |
