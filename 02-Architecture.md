@@ -243,7 +243,7 @@ Entities (`GraphState`, `User`, `Session`) sit at the center and know no HTTP or
 The loop factory plus nodes form the use cases.
 HTTP handlers, `api/deps`, the lifespan in `services/database`, and `alembic/env` are adapters.
 FastAPI, Postgres, Alembic, and the LangGraph engine are drivers.
-Dependencies point inward; the former lateral `chat` to `services` read now crosses the `api/deps` Depends seam, and `api/app` is the composition root.
+Dependencies point inward; handlers resolve the loop through the `api/deps` Depends seam, and `api/app` is the composition root.
 
 ### 5.3 Component Responsibilities
 
