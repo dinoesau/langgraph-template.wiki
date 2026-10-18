@@ -1,6 +1,6 @@
 # langgraph-template - Architecture Documentation
 
-- Version: 3.1
+- Version: 3.2
 - Owner: dinoesau
 - Status: Draft
 - Last updated: 2026-10-18
@@ -299,7 +299,7 @@ Cache stores only successful non-empty recall with short TTL and never stores er
 
 ### 5.5 Module Cards
 
-#### Card: s0-echo-loop
+#### Card: echo-loop
 
 - Interface: `graph.invoke(state)` returns updated state with one appended assistant message.
 - Interface: `graph.stream(state)` yields the same update as a stream for Studio compatibility.
@@ -307,20 +307,19 @@ Cache stores only successful non-empty recall with short TTL and never stores er
 - Postconditions: Output appends exactly one assistant message echoing the last human text with input unchanged.
 - Invariants: Calls are deterministic with no configuration and no network and no side effects.
 - Errors: `ValueError` when `messages` is missing or empty or the last human text is blank.
-- Data owned: GraphState with `messages: list`, ephemeral per turn with no checkpointer in S0.
+- Data owned: GraphState with `messages: list`, ephemeral per turn with no checkpointer yet.
 - Behavior: Studio greeting flows from dev server to graph to echo node and back with no model and no storage and no HTTP.
 - Behavior: Empty plus missing inputs are rejected before the echo runs.
-- Behavior: No downstream Module is called in S0 so no degradation path exists yet.
+- Behavior: No downstream Module is called by the echo loop so no degradation path exists yet.
 - Dependencies: `langgraph>=0.6` plus `langchain-core>=0.3` pinned through `uv.lock` and installed with `uv sync`.
 - Dependencies: `langgraph-cli` from the dev group for the Studio path.
-- Dependencies: No model keys and no Postgres and no cache in S0.
+- Dependencies: No model keys and no Postgres and no cache in the echo loop.
 - Test hook: Invoke with a fixed greeting proves the echo text matches exactly with no network.
 - Test hook: Invoke with empty plus missing inputs proves `ValueError` is raised.
 - Test hook: Studio smoke proves the dev server loads the loop and answers a greeting.
-- Factory shape `make_the_agent` is deferred to S2a and is not part of this card.
-- Further cards land slice by slice as S1 to S8 modules arrive.
+- Factory shape `make_the_agent` is deferred until persistence lands and is not part of this card.
 
-#### Card: s1-settings
+#### Card: settings
 
 - Interface: `get_settings()` returns validated `Settings` with every field typed.
 - Preconditions: Process environment is present and local runs provide an `.env` file.
@@ -332,20 +331,177 @@ Cache stores only successful non-empty recall with short TTL and never stores er
 - Dependencies: `pydantic-settings` pinned through `uv.lock` for typed env loading.
 - Test hook: Setting an env var proves the typed value loads and a bad value proves startup rejection.
 
-#### Card: s1-http
+#### Card: http
 
 - Interface: `GET /health` returns service plus dependency readiness for containers and humans.
 - Interface: `POST /chat` accepts a message plus optional thread identifier and returns the loop reply.
 - Interface: `POST /chat/stream` returns the same reply as a stream of chunks.
 - Preconditions: The loop graph is importable and settings are loaded.
 - Postconditions: Chat delegates to loop invoke or stream and every response carries `X-Request-ID`.
-- Invariants: HTTP never defines nodes or edges or prompts and S1 carries no auth.
+- Invariants: HTTP never defines nodes or edges or prompts and the skeleton carries no auth.
 - Errors: `422` on an invalid request shape and `500` with request id on loop failure.
-- Data owned: None persisted in S1, threads stay ephemeral until S2a.
+- Data owned: None persisted, threads stay ephemeral until the checkpointer lands.
 - Behavior: Request-id middleware assigns and echoes the identifier on every response.
-- Behavior: Logs carry request plus session context on every line starting in S1.
+- Behavior: Logs carry request plus session context on every line.
 - Dependencies: FastAPI plus uvicorn pinned through `uv.lock`, plus the loop interface, plus settings.
 - Test hook: TestClient journeys prove health green plus chat roundtrip plus stream chunks with no network.
+
+#### Card: persistence
+
+- Interface: `make_the_agent(checkpointer)` returns the compiled loop with persistence attached.
+- Interface: A lifespan dependency provides one `AsyncPostgresSaver` per process.
+- Preconditions: Postgres is reachable and app tables are migrated.
+- Postconditions: The same thread resumes with prior messages after a restart.
+- Invariants: The loop never imports storage directly and the checkpointer arrives only by factory.
+- Errors: Startup raises when the store is unreachable or migrations are pending.
+- Data owned: App tables `User` plus `Session` versioned by Alembic.
+- Behavior: Every turn persists full state per thread identifier.
+- Behavior: Migrations version app tables only and exclude loop persistence tables plus vector tables.
+- Failure cases: A down store fails the turn fast with a clear error and never silently drops state.
+- Dependencies: Postgres plus pgvector image plus Alembic plus the exclusion list in env config.
+- Test hook: Two turns on one thread across a restart prove resume with prior messages intact.
+- Test hook: A migration run proves loop persistence tables plus vector tables stay untouched.
+
+#### Card: memory
+
+- Interface: `search(user_id, query)` returns relevant recall as a plain string.
+- Interface: `store(user_id, messages)` extracts and saves memories after the reply returns.
+- Preconditions: The vector extension is enabled and the embedder key is present.
+- Postconditions: Recall is scoped to the requesting user and repeated recall hits the cache.
+- Invariants: Memories never leak across users and errors are never cached.
+- Invariants: Writes never slow the chat path.
+- Errors: A store failure is logged and ignored while the reply still succeeds.
+- Data owned: Embeddings in vector tables owned by the memory layer and excluded from Alembic.
+- Behavior: The cache key is `memory:{user_id}:{query_hash}` with a 60 second TTL.
+- Behavior: Extraction plus store run in the background after the reply.
+- Edge cases: Empty recall injects no context and a cache miss falls through to vector search.
+- Dependencies: pgvector plus the shared cache with local fallback plus the embedder model.
+- Test hook: Repeated recall for one user proves a cache hit and recall for another user proves isolation.
+
+#### Card: model-fallback
+
+- Interface: `call(messages, response_format?)` returns one assistant message.
+- Preconditions: At least one provider key is present and the registry order is defined.
+- Postconditions: The reply keeps tool bindings and structured output across every retry and switch.
+- Invariants: One call entry serves the whole loop with bounded per-model retries.
+- Invariants: The registry walks circularly once and then raises a clear error.
+- Errors: `RuntimeError` when the registry is exhausted and fast failure on non-retryable errors.
+- Data owned: None persisted.
+- Behavior: Retryable errors are rate limit plus timeout plus API errors with backoff from 2 to 10 seconds and 3 attempts per model.
+- Behavior: Tool bindings reattach on every model switch inside a 60 second total budget.
+- Dependencies: Provider keys plus the registry list plus the starting model from settings.
+- Test hook: A fake failing provider proves fallback order and a slow provider proves the budget cap.
+
+#### Card: tools
+
+- Interface: One shared `tools` list with one module per capability behind it.
+- Preconditions: Each tool declares small output plus a clear docstring and stays idempotent where possible.
+- Postconditions: A time request loops through chat to tool to chat until no tool calls remain and ends in a confirmation.
+- Invariants: Tools never hold conversation state and large payloads stay out of persisted state.
+- Errors: A tool failure surfaces as a tool result and the loop decides the next step.
+- Data owned: None persisted.
+- Behavior: Concurrent tool calls execute in parallel and feed results back into the chat node.
+- Dependencies: The loop nodes for orchestration plus the fallback for automatic rebind.
+- Test hook: A fixed slot request with a fake model proves convergence to a confirmation.
+
+#### Card: identity
+
+- Interface: Register with email plus password plus optional display name returns a user token.
+- Interface: Login with credentials returns a user token plus expiry.
+- Interface: Session create with a user token returns a session-scoped token.
+- Interface: List plus rename plus delete enforce the matching session scope.
+- Preconditions: The email is unique and the password meets the strength rule.
+- Postconditions: Tokens carry expiry plus least scope plus a uniqueness claim and chat requires a session token.
+- Invariants: Only hashes are stored and ORM types never cross the HTTP seam.
+- Invariants: Auth endpoints are rate limited against brute force.
+- Errors: `409` on duplicate email plus `401` on bad credentials plus `403` on scope mismatch plus `429` on brute force.
+- Data owned: User plus Session rows with the username copied at session creation.
+- Dependencies: Postgres plus the hash algorithm plus the JWT secret plus the rate limiter.
+- Test hook: A seeded register plus login plus session plus chat plus history journey proves the lifecycle with teardown.
+
+#### Card: retrieval
+
+- Interface: Retrieve returns top chunks for the last user message only.
+- Interface: Generate cites retrieved passages and answers unknown when nothing supports an answer.
+- Postconditions: Off-policy questions return unknown instead of hallucinated facts.
+- Invariants: Long-term recall never overrides retrieved grounding.
+- Errors: Empty retrieval yields unknown rather than a guess.
+- Data owned: A small `docs` list in GraphState plus the passage index.
+- Behavior: The generator cites only facts present in the retrieved passages.
+- Dependencies: The vector store plus the memory string as extra context.
+- Test hook: A policy question proves citations and an off-policy question proves unknown.
+
+#### Card: router
+
+- Interface: A pure function maps state to the next node name with no side effects.
+- Postconditions: Refund or status text reaches retrieval and date or time text reaches booking and the rest reaches free chat.
+- Invariants: Routing stays deterministic and the booking entry reuses the tool loop as a subgraph sharing state and persistence.
+- Errors: Unclassifiable input falls through to free chat.
+- Data owned: None.
+- Behavior: Rule checks run first and the model assists only on ambiguity.
+- Dependencies: The three sub-loops behind one shared state.
+- Test hook: One trigger per family proves end-to-end routing to the right sub-loop.
+
+#### Card: workers
+
+- Interface: Fan-out reads one ticket and runs sentiment plus urgency plus category in parallel.
+- Interface: An aggregator merges all three plus the ticket id into one triage card.
+- Postconditions: One card carries every field with no partial merges.
+- Invariants: All workers read the same text and shared-key writes never clobber each other.
+- Errors: A worker failure degrades that field instead of dropping the card.
+- Data owned: None persisted.
+- Behavior: The aggregator merges parallel results into a single triage card.
+- Dependencies: The parallel fan-out primitive plus the aggregator node.
+- Test hook: One ticket proves a single card with sentiment plus urgency plus category.
+
+#### Card: grader
+
+- Interface: A generator drafts the reply and a grader checks it against validated structured output.
+- Postconditions: Rejection routes back with feedback and the guard below 3 iterations accepts the last draft.
+- Invariants: The loop always terminates and never retries forever.
+- Errors: Grader disagreement past the guard accepts the last draft instead of failing.
+- Data owned: None persisted.
+- Behavior: A rude first draft converges to an approved reply inside the guard in the demo.
+- Dependencies: The structured-output chaining of the model fallback.
+- Test hook: A forced reject proves re-draft convergence within the guard.
+
+#### Card: observability
+
+- Interface: Every model call emits a trace with inputs plus outputs plus usage plus latency plus model identity.
+- Interface: `GET /metrics` exposes request plus model plus store signals for dashboards.
+- Interface: Slow requests write debug-only profiles that join to logs and traces by request identifier.
+- Postconditions: Every log line carries request plus session context and every response echoes the request identifier.
+- Invariants: An offline flag disables remote traces with no code change.
+- Invariants: Profiles never run outside debug mode.
+- Data owned: None in the app, traces live in the trace backend and metrics in Prometheus.
+- Behavior: Traces feed the eval input for later scoring.
+- Dependencies: LangSmith for local runs plus the long-term trace backend plus Prometheus plus Grafana.
+- Test hook: One model call proves a complete trace and a scrape proves the metric signals exist.
+
+#### Card: eval-runner
+
+- Interface: The runner scores stored trajectories on demand and writes timestamped JSON reports.
+- Preconditions: Stored traces exist as scoring input.
+- Postconditions: Reports show totals plus rates plus per-metric and per-trace detail.
+- Invariants: Scoring never runs inside the default unit gate.
+- Invariants: Trajectories score intent plus tool calls plus approvals, not just final text.
+- Errors: Missing traces fail fast with a clear message instead of an empty report.
+- Data owned: JSON reports on disk plus auto-discovered custom prompt files.
+- Behavior: One new eval case is added per production failure.
+- Dependencies: Stored traces plus the default metric set plus custom prompts.
+- Test hook: Sample traces prove a report with totals plus per-trace detail.
+
+#### Card: stack
+
+- Interface: One command brings up app plus store plus cache plus metrics plus dashboards.
+- Preconditions: Per-stage env files select behavior and secrets stay out of images.
+- Postconditions: Compose hostnames differ from localhost dev and CI gates lint plus unit plus journeys before merge.
+- Invariants: Images never contain secrets and parity holds across stages.
+- Errors: A missing service fails the bring-up fast with the failing service named.
+- Data owned: None, compose owns topology and CI owns gates.
+- Behavior: A seeded journey suite proves the full topology before merge.
+- Dependencies: The compose definition plus the toolchain gates.
+- Test hook: Stack bring-up plus the seeded journey suite prove green before merge.
 
 ---
 
