@@ -1,92 +1,174 @@
-# 03 Design - LLD Lite
+# 03 System Design
 
-- Module: s0-echo-loop
-- Owner: dinoesau
-- Status: Draft
-- Architecture link: 02-Architecture section 4 loop Module plus seams S1 and S5 and section 5 minimal runtime path.
-- Source: Issue #2 as part of #1 plus REQ-01 and REQ-02 and AC-01 and AC-02.
-- Last updated: 2026-10-17
+- Scope: Full target across slices S0 to S8, counterpart to wiki `02-Architecture`.
+- Sources: Issues #1 to #15 plus `docs/database.md` plus `docs/llm-service.md` plus `docs/memory.md` plus `docs/docker.md` plus `docs/observability.md` plus `docs/configuration.md`.
+- Last updated: 2026-10-18
 
-## 1. Responsibility
+## Overview
 
-- This Module proves the deploy contract and loop wiring by returning a deterministic echo reply with no model and no storage and no HTTP.
-- This Module must never call a model provider.
-- This Module must never import storage code.
-- This Module must never import HTTP code.
-- This Module must never persist state beyond the in-memory turn.
-- Depth comes from a tiny Interface with leverage for two callers across time.
-- The external seam lives at the exported `graph` variable.
-- The echo function is the first Adapter at that seam and the future chat node replaces it without moving the seam.
-- Studio is the first caller now and the HTTP Module becomes the second caller in S1.
-- Two callers make this a real seam and not a hypothetical one.
-- The deletion test passes because deleting the echo reintroduces dev server failure across Studio and future HTTP.
-- Locality holds because greeting logic plus validation plus echo formatting concentrate in one place.
+Fresh clones need a path from dev-machine greeting to full-stack production without re-architecture.
+This document applies the 02 constraints to real infrastructure across slices S0 to S8.
+Software architecture lives in wiki `02-Architecture`, per-module detail in its section 5.5 cards, task split in wiki `04-Plan`.
 
-## 2. Interface
+---
 
-- Method: `graph.invoke(state)` returns updated state with one appended assistant message.
-- Method: `graph.stream(state)` yields the same update as a stream for Studio compatibility.
-- Precondition: State carries a `messages` list with at least one human message containing non-empty text.
-- Postcondition: Output appends exactly one assistant message that echoes the last human text.
-- Postcondition: Input messages are left unchanged in order and content.
-- Invariant: Calls are deterministic for identical input.
-- Invariant: Calls need no configuration and no env keys.
-- Invariant: Calls perform no network and no side effects.
-- Errors: `ValueError` when `messages` is missing.
-- Errors: `ValueError` when `messages` is empty.
-- Errors: `ValueError` when the last human text is empty or whitespace only.
-- The factory shape `make_the_agent` is deferred to S2a and is not part of this Interface.
+## Document Navigation
 
-## 3. Data
+| Sections | Content | Audience |
+|----------|---------|----------|
+| 1-2 | Capacity, SLOs, data and storage | Architects,developers |
+| 3-5 | Caching, concurrency, resilience | Developers |
+| 6-8 | Topology, operability, security boundaries | DevOps, SRE |
+| 9 | Scale risks and open items | Tech leads, architects |
 
-- Entity: GraphState - Fields: `messages: list` - Owner: loop Module - Retention: ephemeral per turn with no checkpointer in S0.
-- No thread identifier is stored in S0 because persistence lands in S2a.
-- No recall text is accepted in S0 because memory lands in S2b.
-- No tool payload is accepted in S0 because tools land in S3.
+---
 
-## 4. Behavior
+## 1. Capacity and SLOs
 
-- Happy path: Studio sends a greeting to the dev server.
-- Happy path: The dev server loads the `agent` graph from the deploy contract.
-- Happy path: The echo node reads the last human message.
-- Happy path: The echo node appends one assistant message with the echoed text.
-- Happy path: The graph returns the updated state to Studio.
-- Edge case empty: Empty text is rejected with `ValueError` and covered by a unit hook.
-- Edge case null: Missing `messages` is rejected with `ValueError` and covered by a unit hook.
-- Edge case oversized: Long text passes through unchanged with no truncation rule in S0.
-- Edge case concurrent: Concurrent turns stay isolated because no shared mutable state exists.
-- Failure case missing graph: A missing graph module fails the dev server fast and blocks S0 done.
-- Failure case invalid input: Invalid state is rejected before the echo runs.
-- Failure case downstream down: No degradation path exists in S0 because no downstream Module is called.
+- Load starts at one developer plus Studio in S0 and grows to HTTP clients in S1 and the full stack in S8.
+- No serving load numbers are locked in S0 because no serving path exists yet beyond the dev server.
+- Latency budget for the model layer is 60 seconds total via `LLM_TOTAL_TIMEOUT` with per-model backoff from 2 to 10 seconds.
+- The unit gate stays fast with fake models and fixed state and no network.
 
-## 5. Dependencies
+| SLO | Target | Verified by |
+|-----|--------|-------------|
+| Fresh install plus default gate | Pass with no network stores | 06 gate in S0 per wiki 04-Plan T1 |
+| Studio greeting | Reply on a fresh thread | 06 smoke in S0 per wiki 04-Plan T3 |
+| HTTP chat | Both invoke and stream delegate to the loop | 06 journeys in S7a |
+| Thread resume | Prior messages return after restart | 06 journeys in S7a |
+| Fallback survival | Retry plus fallback keeps tool ability on provider errors | 06 journeys in S7a |
+| Stack bring-up | One command brings all services healthy | 06 gate in S8 |
 
-- Needs `langgraph>=0.6` from the uv lock via Python import for graph wiring.
-- Needs `langchain-core>=0.3` from the uv lock via Python import for message types.
-- Needs `langgraph-cli` from the dev group via `make dev` for the Studio path.
-- Needs no model keys in S0 because no provider is called.
-- Needs no Postgres in S0 because no checkpointer exists yet.
-- Needs no cache in S0 because no memory exists yet.
-- Fallback is fail fast with the install error when deps are missing.
-- Versions are pinned through `uv.lock` and the toolchain installs them with `uv sync`.
+- S0 rows are verifiable now and the rest stay planned per slice until 06-Review-QA exists.
 
-## 6. Test hooks
+---
 
-- Unit test: Invoke with a fixed greeting proves the echo text matches exactly.
-- Unit test: Invoke with empty text proves `ValueError` is raised.
-- Unit test: Invoke with missing `messages` proves `ValueError` is raised.
-- Unit test: All unit hooks run with no network and no containers.
-- Studio smoke: Dev server loads the declared loop and answers a greeting on a fresh thread.
-- Toolchain gate: `make test` plus `make lint` plus `make spell_check` stay green.
-- Integration test: None in S0 because the default gate must pass without network stores.
-- Every error case in section 4 has one hook above.
+## 2. Data and Storage
 
-## 7. Traceability and deferrals
+- Engine is Postgres plus pgvector extension for app rows plus checkpoints plus embeddings.
+- Current truth is plain `postgres:15-alpine` with no vector extension yet per `docker-compose.yml:1`.
+- Checkpointer is AsyncPostgresSaver per thread identifier injected through `make_the_agent` via lifespan, landing in S2a.
+- App rows are User plus Session owned by Alembic, landing in S2a and S4.
+- Vectors are memory embeddings owned by the memory layer, landing in S2b.
+- Migration rule is Alembic owns app tables only and excludes `checkpoints` plus `checkpoint_blobs` plus `checkpoint_writes` plus vector tables.
+- Consistency is single primary with no replica planned in this round.
+- Ownership plus retention per entity lives in wiki `02-Architecture` section 5.4.
 
-- This design covers REQ-01 plus REQ-02 and AC-01 plus AC-02.
-- This design closes issue #2 when the three acceptance boxes go green.
-- Factory injection is deferred to S2a design with the persistence Module.
-- Thread resume is deferred to S2a design with the checkpointer Adapter.
-- Typed settings are deferred to S1 design with the settings Module.
-- HTTP translate is deferred to S1 design with the HTTP Module.
-- Model fallback is deferred to S3 design with the fallback Module.
+---
+
+## 3. Caching
+
+- Layers are a shared cache front with a local in-memory TTL fallback for single-instance runs.
+- Keys follow `memory:{user_id}:{query_hash}` so recall stays scoped per requesting end user.
+- TTL comes from `CACHE_TTL_SECONDS` with a 60 second default.
+- Only successful non-empty recall is cached and errors are never cached.
+- S0 runs with no cache and recall lands in S2b.
+
+---
+
+## 4. Concurrency and Messaging
+
+- Tool calls run concurrently per turn with results fed back into the loop in S3.
+- Ticket summarization fans out to parallel workers for sentiment plus urgency plus category merged by an aggregator in S5c.
+- Memory writes run in the background after the reply with failures logged and ignored in S2b.
+- The grader loop carries a guard below 3 iterations that accepts the last draft in S5d.
+- S0 runs a single greeting turn with no shared mutable state so turns stay isolated.
+
+---
+
+## 5. Resilience
+
+- Per-model retries use `MAX_LLM_CALL_RETRIES` of 3 with exponential backoff from 2 to 10 seconds in S3.
+- Retryable errors are rate limit plus timeout plus API errors and non-retryable errors fail fast.
+- Fallback walks the registry circularly once in registry order then raises a clear `RuntimeError`.
+- Tool bindings reattach on every model switch and structured output chaining repeats on every retry.
+- Total budget is `LLM_TOTAL_TIMEOUT` of 60 seconds for the whole call.
+- Degradation answers unknown for off-policy questions in S5a and reports `MEMORY_DEGRADED` while the reply stays correct.
+- S0 calls no downstream Module so invalid input fails fast with `ValueError` and no degradation path exists yet.
+
+---
+
+## 6. Deployment Topology
+
+```mermaid
+graph TB
+    subgraph planned[Planned full stack]
+        app[App on 8000]
+        db[(Postgres plus pgvector on 5432)]
+        valkey[(Shared cache on 6379)]
+        prom[Prometheus on 9090]
+        graf[Grafana on 3000]
+    end
+
+    app --> db
+    app --> valkey
+    prom --> app
+    graf --> prom
+```
+
+| Service | Port | Purpose |
+|---------|------|---------|
+| App | 8000 | HTTP layer |
+| Postgres plus pgvector | 5432 | App rows plus checkpoints plus embeddings |
+| Shared cache | 6379 | Memory recall front |
+| Prometheus | 9090 | Metrics scrape target |
+| Grafana | 3000 | Latency and error dashboards |
+
+- Current truth is a single Postgres service on 5432 and app plus cache plus metrics plus dashboards land with S8.
+- Per-stage env files select behavior and compose hostnames differ from localhost dev.
+- S0 topology is the dev machine only with `uv sync` plus `langgraph dev`.
+- Rollout staging plus rollback detail lives in future 07-Staging and 08-Release, not here.
+
+---
+
+## 7. Operability
+
+- Logs are readable console output in development and structured JSON in production with request plus session context on every line.
+- Metrics expose request plus model plus store signals at `GET /metrics` for Prometheus starting in S6.
+- Traces record inputs plus outputs plus usage plus latency plus model identity for every model call starting in S6.
+- LangSmith covers local runs and Langfuse is the planned long term backend with `LANGFUSE_TRACING_ENABLED=false` for offline work.
+- Traces feed the eval runner starting in S7b.
+- Slow-request profiles stay debug only and join to logs and traces by request identifier.
+- S0 observability is dev-server stdout only.
+
+---
+
+## 8. Security Boundaries
+
+- Network is localhost dev server only in S0 and full-stack boundaries land in S8.
+- Secrets come from the environment only with `.env` never committed and nothing baked into image layers.
+- Scopes split user tokens for session management from session tokens for chat, enforced per route starting in S4.
+- Auth endpoints carry rate limits against brute force starting in S4.
+- HTTP inputs are sanitized and ORM types never cross the seam.
+- Code-level auth rules live in wiki `02-Architecture` sections 7 and 8.
+
+---
+
+## 9. Risks and Open Items
+
+| Risk | Probability | Impact | Mitigation |
+|------|-------------|--------|------------|
+| pgvector image drifts from plain Postgres | Low | Medium | Pin the vector image and gate stack bring-up in CI in S8 |
+| Provider outage exceeds the 60 second budget | Medium | Medium | Enforce the total budget plus circular-once fallback with a clear error in S3 |
+| Secrets leak into images or committed env | Low | High | Keep the env file local only and verify no secret in layers during S8 review |
+| Eval cost grows with stored traces | Medium | Low | Keep the runner on demand only and out of the default unit gate in S7b |
+| Cache keys leak recall across users | Medium | High | Scope keys by user identifier and test isolation explicitly in S2b |
+| Migration touches loop or vector tables | Medium | High | Enforce the exclusion list and add a boundary test in S2a |
+
+- Open: Retry count plus backoff window plus total budget final values - Owner: S3 slice - Due: when #6 lands.
+- Open: Token lifetimes plus hash algorithm plus rate-limit scope - Owner: S4 slice - Due: when #7 lands with a decision record.
+- Open: Long term trace backend plus metric names plus dashboard contents plus log levels plus profile threshold - Owner: S6 slice - Due: when #12 lands.
+- Open: Factory signature shape - Owner: S2a slice - Due: when #4 lands with a decision record.
+
+---
+
+## Traceability
+
+- S2a persisted threads plus migration boundary is issue #4.
+- S2b semantic memory plus cache is issue #5.
+- S3 tool loop plus model fallback is issue #6.
+- S4 auth lifecycle is issue #7.
+- S5 example patterns are issues #8 to #11.
+- S6 traces plus logs plus metrics is issue #12.
+- S7 journeys plus evals are issues #13 and #14.
+- S8 full stack plus CI is issue #15.

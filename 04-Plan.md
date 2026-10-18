@@ -1,7 +1,7 @@
 # 04 Plan - Roadmap Lite
 
 - Goal: Land S0 echo loop with green toolchain gates plus Studio greeting and no network stores.
-- Scope: Wiki 01-Requirements REQ-01 plus REQ-02 and AC-01 plus AC-02 and 03-Design s0-echo-loop and issue #2.
+- Scope: Wiki 01-Requirements REQ-01 plus REQ-02 and AC-01 plus AC-02 and wiki 02-Architecture section 5.5 s0-echo-loop card and wiki 03-Design S0 notes and issue #2.
 
 ## 1. Task split
 
@@ -22,6 +22,7 @@
 - Logs to stdout from the dev server are observed in T3 smoke.
 - Disposability with no persisted state is enforced in T2 review.
 - Telemetry stays minimal in S0 with traces deferred to S6 and noted in T3 docs.
+- Scale-side factors need no work in S0 with no stores and no HTTP and no cache.
 
 ## 4. Risks
 

@@ -3,8 +3,9 @@
 ## Overview
 
 Fresh clones claim a production-ready FastAPI plus agent foundation but ship scaffold only with no loop and no HTTP surface.
-This document describes the loop-first target architecture that makes the claim true across slices S0 to S8.
-It follows the 00 guide structure with C4 diagrams plus ADRs plus quality scenarios plus risks.
+This document describes the loop-first software architecture that makes the claim true across slices S0 to S8.
+It covers code organization plus modules plus seams plus quality attributes with C4 diagrams plus ADRs plus quality scenarios plus risks.
+Scale and deployment live in wiki `03-Design`, not here.
 
 ---
 
@@ -13,7 +14,7 @@ It follows the 00 guide structure with C4 diagrams plus ADRs plus quality scenar
 | Sections | Content | Audience |
 |----------|---------|----------|
 | 1-4 | Goals, constraints, context, strategy | Product, new team members |
-| 5-7 | Building blocks, runtime flows, deployment | Developers, DevOps |
+| 5-7 | Building blocks, runtime flows, code rules | Developers, DevOps |
 | 8 | Security, observability, error handling | All technical roles |
 | 9-11 | ADRs, quality scenarios, risks | Tech leads, architects |
 | 12 | Glossary | Everyone |
@@ -26,7 +27,7 @@ It follows the 00 guide structure with C4 diagrams plus ADRs plus quality scenar
 
 - Requirements source is wiki `01-Requirements.md` with REQ-01 to REQ-21 and AC-01 to AC-21.
 - In scope for this architecture are slices S0 to S8 from issues #2 to #15.
-- Deferred detail lives in wiki `03-Design` for per-module interfaces and wiki `04-Plan` for the task split.
+- Deferred detail lives in section 5.5 module cards, scale and deployment in wiki `03-Design`, task split in wiki `04-Plan`.
 
 ### 1.2 Quality Goals
 
@@ -39,14 +40,6 @@ It follows the 00 guide structure with C4 diagrams plus ADRs plus quality scenar
 
 When goals conflict fresh-clone trust wins over new patterns.
 When trust is green safe growth wins over demo convenience.
-
-### 1.3 Stakeholders
-
-| Role | Expectations |
-|------|-------------|
-| Template user | One toolchain install plus green default gate plus clear slice order |
-| Agent user | Multi-turn conversation with memory plus tools plus grounded answers |
-| Operator | Health plus metrics plus dashboards plus one-command local stack |
 
 ---
 
@@ -299,6 +292,29 @@ Migrations never touch loop persistence tables or vector tables.
 Memory recall is scoped per requesting end user with no cross-user reads.
 Cache stores only successful non-empty recall with short TTL and never stores errors.
 
+### 5.5 Module Cards
+
+#### Card: s0-echo-loop
+
+- Interface: `graph.invoke(state)` returns updated state with one appended assistant message.
+- Interface: `graph.stream(state)` yields the same update as a stream for Studio compatibility.
+- Preconditions: State carries a `messages` list with at least one human message containing non-empty text.
+- Postconditions: Output appends exactly one assistant message echoing the last human text with input unchanged.
+- Invariants: Calls are deterministic with no configuration and no network and no side effects.
+- Errors: `ValueError` when `messages` is missing or empty or the last human text is blank.
+- Data owned: GraphState with `messages: list`, ephemeral per turn with no checkpointer in S0.
+- Behavior: Studio greeting flows from dev server to graph to echo node and back with no model and no storage and no HTTP.
+- Behavior: Empty plus missing inputs are rejected before the echo runs.
+- Behavior: No downstream Module is called in S0 so no degradation path exists yet.
+- Dependencies: `langgraph>=0.6` plus `langchain-core>=0.3` pinned through `uv.lock` and installed with `uv sync`.
+- Dependencies: `langgraph-cli` from the dev group for the Studio path.
+- Dependencies: No model keys and no Postgres and no cache in S0.
+- Test hook: Invoke with a fixed greeting proves the echo text matches exactly with no network.
+- Test hook: Invoke with empty plus missing inputs proves `ValueError` is raised.
+- Test hook: Studio smoke proves the dev server loads the loop and answers a greeting.
+- Factory shape `make_the_agent` is deferred to S2a and is not part of this card.
+- Further cards land slice by slice as S1 to S8 modules arrive.
+
 ---
 
 ## 6. Runtime View
@@ -378,39 +394,15 @@ sequenceDiagram
 
 ---
 
-## 7. Deployment View
+## 7. Code Rules
 
-### 7.1 Infrastructure
-
-```mermaid
-graph TB
-    subgraph planned[Planned full stack]
-        app[App on 8000]
-        db[(Postgres plus pgvector on 5432)]
-        valkey[(Shared cache on 6379)]
-        prom[Prometheus on 9090]
-        graf[Grafana on 3000]
-    end
-
-    app --> db
-    app --> valkey
-    prom --> app
-    graf --> prom
-```
-
-Current truth is a single Postgres service on 5432 with no vector extension yet.
-App plus cache plus metrics plus dashboards land with the S8 stack slice.
-
-### 7.2 Environment Configuration
-
-| Environment | Purpose | Key Differences |
-|-------------|---------|-----------------|
-| Development | Local runs | `.env` file plus readable console logs plus local traces |
-| Staging | Pre-prod checks | Real env values plus JSON logs plus production-like stores |
-| Production | Live system | Real env values plus JSON logs plus full redundancy, no committed env |
-
-Compose hostnames differ from localhost dev and per-stage env files select behavior.
-Secrets stay out of image layers at all times.
+- **Codebase**: Uv-only toolchain with `src` layout and loop-first growth from flat `src/agent/` into `src/api/` plus `src/core/` plus `src/services/` only when shipping.
+- **API first**: HTTP translates requests into loop invoke or stream calls and never defines nodes or edges or prompts.
+- **Dependencies**: Pinned through `uv.lock` with `langgraph>=0.6` plus `langchain-core>=0.3`, and the loop never imports storage or HTTP directly.
+- **Config**: Typed settings load from environment with documented defaults and local runs use an env file that is never committed.
+- **Logs**: Readable console output in development and structured JSON in production with request plus session context on every line.
+- **Auth**: Passwords stored as hashes only with JWT expiry plus least scope plus uniqueness claim and rate-limited auth endpoints.
+- Scale-side factors live in wiki `03-Design`: backing services, build plus release plus run, disposability, parity, admin, port binding, stateless, concurrency, telemetry.
 
 ---
 
@@ -615,7 +607,7 @@ graph TB
 
 ## Document Metadata
 
-- **Version**: 2.1
-- **Last Updated**: 2026-10-17
+- **Version**: 3.0
+- **Last Updated**: 2026-10-18
 - **Owner**: dinoesau
 - **Status**: Draft
