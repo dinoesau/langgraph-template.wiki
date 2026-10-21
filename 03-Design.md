@@ -28,7 +28,7 @@ Software architecture lives in wiki `02-Architecture`, per-module detail in its 
 
 - Load starts at one developer plus Studio in S0 and grows to HTTP clients in S1 and the full stack in S8.
 - No serving load numbers are locked in S0 because no serving path exists yet beyond the dev server.
-- Latency budget for the model layer is 60 seconds total via `LLM_TOTAL_TIMEOUT` with per-model backoff from 2 to 10 seconds.
+- Latency budget for the model layer is 60 seconds total via `LLM_TOTAL_TIMEOUT_SECONDS` with per-model backoff from 2 to 10 seconds.
 - The unit gate stays fast with fake models and fixed state and no network.
 
 | SLO | Target | Verified by |
@@ -84,7 +84,7 @@ Software architecture lives in wiki `02-Architecture`, per-module detail in its 
 - Retryable errors are rate limit plus timeout plus API errors and non-retryable errors fail fast.
 - Fallback walks the registry circularly once in registry order then raises a clear `RuntimeError`.
 - Tool bindings reattach on every model switch and structured output chaining repeats on every retry.
-- Total budget is `LLM_TOTAL_TIMEOUT` of 60 seconds for the whole call.
+- Total budget is `LLM_TOTAL_TIMEOUT_SECONDS` of 60 seconds for the whole call.
 - Degradation answers unknown for off-policy questions in S5a and reports `MEMORY_DEGRADED` while the reply stays correct.
 - S0 calls no downstream Module so invalid input fails fast with `ValueError` and no degradation path exists yet.
 

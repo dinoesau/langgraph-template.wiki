@@ -652,7 +652,7 @@ sequenceDiagram
   - ➕ One seam serves Studio now and HTTP later.
   - ➖ Dev server fails until the graph module lands.
 
-### ADR-002: Factory-injected checkpointer (amended in S2b)
+### ADR-002: Factory-injected checkpointer (amended in S2b, S3)
 
 - **Status**: accepted
 - **Context**: Threads need resume without hardcoding storage in the loop.
@@ -660,10 +660,14 @@ sequenceDiagram
 - **Amendment (S2b)**: The factory also receives the bound `store` plus the
   cache front plus the cache TTL. S2a froze the checkpointer slot; S2b adds
   the recall slots without changing how the checkpointer arrives.
+- **Amendment (S3)**: The factory also receives the optional `llm` fallback
+  service, defaulting to `None` for the echo path. S3 adds the llm slot
+  without changing how the checkpointer, store, or cache arrive; the loop
+  still never imports providers directly and fresh clones load with no keys.
 - **Consequences**:
   - ➕ Loop stays testable with swappable adapters.
   - ➕ Ownership is explicit on the persistence side.
-  - ➖ Factory shape changed once in S2b and stays frozen after.
+  - ➖ Factory shape changed in S2b and S3 and stays frozen after.
 
 ### ADR-003: Migration exclusion for framework tables
 
