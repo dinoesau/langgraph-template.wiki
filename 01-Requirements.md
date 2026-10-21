@@ -1,10 +1,10 @@
 # 01 Requirements - SRS Lite
 
-- Version: 1.0
+- Version: 1.1
 - Owner: dinoesau
 - Status: Active
 - Source: Issue #1 plus slices #2 to #15
-- Last updated: 2026-10-17
+- Last updated: 2026-10-21
 
 ## 1. Purpose
 
@@ -122,11 +122,11 @@
 - Assumption: Three model providers from env placeholders are the registry boundary for this round.
 - Assumption: Vocabulary follows issue #1 where template user means cloning developer and agent user means end chatter.
 - Assumption: Session means app-level conversation scope under JWT and thread means loop persistence scope.
-- Open: Retry count plus backoff window plus total budget values - Owner: S3 slice - Due: when #6 lands.
+- Resolved (S3, #6 merged): 3 attempts per model, backoff 2 to 10s with jitter, 60s total budget, provider clients at max_retries 0 so the service loop owns every retry.
 - Open: Password strength final rule plus token lifetimes plus hash algorithm plus rate-limit scope - Owner: S4 slice - Due: when #7 lands with a decision record.
 - Open: Trace backend for local versus long term plus metric names plus dashboard contents plus log levels per env plus profile threshold - Owner: S6 slice - Due: when #12 lands.
 - Open: Persistence boundary details for checkpointer lifespan plus factory shape - Owner: S2a slice - Due: when #4 lands with a decision record.
-- Open: Model fallback details for registry order plus rebind plus structured-output chaining - Owner: S3 slice - Due: when #6 lands with a decision record.
+- Resolved (S3, #6 merged): registry order openai to anthropic to google from DEFAULT_LLM_MODEL, tools rebind per model switch, structured output terminal-only, ADR-002 amended with the llm slot.
 
 ## 8. Sign-off
 

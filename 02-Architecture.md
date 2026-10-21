@@ -1,9 +1,9 @@
 # langgraph-template - Architecture Documentation
 
-- Version: 3.4
+- Version: 3.5
 - Owner: dinoesau
 - Status: Active
-- Last updated: 2026-10-18
+- Last updated: 2026-10-21
 
 ## Overview
 
@@ -58,7 +58,7 @@ When trust is green safe growth wins over demo convenience.
 - **Database**: Relational store plus vector extension for checkpoints plus app rows plus embeddings.
 - **Cache**: Shared cache with local in-memory fallback for memory recall.
 - **Protocol**: HTTP with JSON plus JWT for identity and session scopes.
-- **Current truth**: Echo loop in `src/agent/graph.py:1` plus HTTP skeleton in `src/api/` plus persisted threads via `make_the_agent` in S2a plus per-user recall via `get_store` with cache front in S2b. Tools plus auth stay planned.
+- **Current truth**: Echo loop in `src/agent/graph.py:1` plus HTTP skeleton in `src/api/` plus persisted threads via `make_the_agent` in S2a plus per-user recall via `get_store` with cache front in S2b. Tool loop with model fallback is live in S3; auth stays planned.
 
 ### 2.2 Organizational Constraints
 
@@ -686,7 +686,7 @@ sequenceDiagram
 - **Consequences**:
   - ➕ Degrades gracefully with tool ability preserved.
   - ➕ Structured output survives retries with no extra agent code.
-  - ➖ Timeout budget and retry values need tuning in S3.
+  - ➖ Tuned in S3 (#6 merged): 3 attempts per model, backoff 2 to 10s with jitter, 60s budget, raw models at max_retries 0.
 
 ### ADR-005: Background memory writes with cache front
 
@@ -749,7 +749,7 @@ graph TB
 | Demo | Chat over HTTP for invoke and stream | Both delegate to the loop | Planned in S1 |
 | Safe growth | Same thread resumes after restart | Prior messages return | Planned in S2a |
 | Safe growth | Repeated recall hits cache with no cross-user leak | Short TTL hit plus isolation | Planned in S2b |
-| Safe growth | Rate limit on first provider | Retry plus fallback keeps tool ability | Planned in S3 |
+| Safe growth | Rate limit on first provider | Retry plus fallback keeps tool ability | Landed in S3 |
 | Safe growth | Seeded register plus login plus session plus chat plus history | Pass with teardown | Planned in S7a |
 | Operability | One command brings documented topology | App plus store plus cache plus metrics plus dashboards | Planned in S8 |
 | Operability | CI gates lint plus unit plus journeys | Green before merge | Planned in S8 |

@@ -2,7 +2,7 @@
 
 - Scope: Full target across slices S0 to S8, counterpart to wiki `02-Architecture`.
 - Sources: Issues #1 to #15 plus `docs/database.md` plus `docs/llm-service.md` plus `docs/memory.md` plus `docs/docker.md` plus `docs/observability.md` plus `docs/configuration.md`.
-- Last updated: 2026-10-18
+- Last updated: 2026-10-21
 - Status: Active
 
 ## Overview
@@ -80,7 +80,7 @@ Software architecture lives in wiki `02-Architecture`, per-module detail in its 
 
 ## 5. Resilience
 
-- Per-model retries use `MAX_LLM_CALL_RETRIES` of 3 with exponential backoff from 2 to 10 seconds in S3.
+- Per-model retries use `MAX_LLM_CALL_RETRIES` of 3 with exponential backoff from 2 to 10 seconds plus jitter, landed in S3 with provider clients at `max_retries` 0.
 - Retryable errors are rate limit plus timeout plus API errors and non-retryable errors fail fast.
 - Fallback walks the registry circularly once in registry order then raises a clear `RuntimeError`.
 - Tool bindings reattach on every model switch and structured output chaining repeats on every retry.
@@ -160,7 +160,7 @@ graph TB
 | Cache keys leak recall across users | Medium | High | Scope keys by user identifier and test isolation explicitly in S2b |
 | Migration touches loop or vector tables | Medium | High | Enforce the exclusion list and add a boundary test in S2a |
 
-- Open: Retry count plus backoff window plus total budget final values - Owner: S3 slice - Due: when #6 lands.
+- Resolved (S3, #6 merged): 3 attempts per model, backoff 2 to 10s with jitter, 60s total budget.
 - Open: Token lifetimes plus hash algorithm plus rate-limit scope - Owner: S4 slice - Due: when #7 lands with a decision record.
 - Open: Long term trace backend plus metric names plus dashboard contents plus log levels plus profile threshold - Owner: S6 slice - Due: when #12 lands.
 - Open: Factory signature shape - Owner: S2a slice - Due: when #4 lands with a decision record.
