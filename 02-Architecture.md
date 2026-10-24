@@ -448,7 +448,7 @@ Cache stores only successful non-empty recall with short TTL and never stores er
 - Errors: Unclassifiable input falls through to free chat.
 - Data owned: None.
 - Behavior: Rule checks run first and the model assists only on ambiguity.
-- Dependencies: The three sub-loops behind one shared state.
+- Dependencies: One compiled loop with retrieval, booking, and chat branches plus two standalone demo graphs (ticket summarizer, draft grader) sharing GraphState.
 - Test hook: One trigger per family proves end-to-end routing to the right sub-loop.
 
 #### Card: workers
